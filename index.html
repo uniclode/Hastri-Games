@@ -85,6 +85,9 @@ textarea.input-field{height:100px;padding:16px;resize:vertical;line-height:1.4} 
 .pass-wrap{position:relative;width:100%}.pass-wrap input{width:100%;padding-right:48px!important;box-sizing:border-box}.pass-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:none;background:transparent;color:#aaa;font-size:18px;cursor:pointer;display:grid;place-items:center}.pass-eye.on{color:#a855f7}.pass-eye .slash{display:none}.pass-eye:not(.on) .slash{display:block}
 /* ---------- SKELETON LOADING ---------- */
 .skel-card{pointer-events:none;cursor:default}
+.batch-hidden{display:none!important}
+.batch-loading{pointer-events:none!important}
+.batch-loading .g2ttl,.batch-loading .g2mt,.batch-loading .sttl,.batch-loading .smt,.batch-loading .ad-caption{color:transparent!important;background:#202020;border-radius:5px}
 .skel-box,.skel-line{position:relative;overflow:hidden;background:#202020!important;border-color:#202020!important}
 .g2t.skel-box,.sth.skel-box{background:#202020!important;border-color:#202020!important}
 .skel-box::after,.skel-line::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 25%,rgba(255,255,255,.30) 50%,transparent 75%);transform:translateX(-100%);animation:skelShimmer 1.1s linear infinite!important;z-index:2;pointer-events:none;will-change:transform}
@@ -126,10 +129,10 @@ try{const cachedHome=JSON.parse(localStorage.getItem('mb_home_cache')||'[]');if(
 const API_BASE='https://hastri-api.davidyeboahlci.workers.dev';
 async function api(path,opts){opts=opts||{};opts.headers={...(opts.headers||{}),'Content-Type':'application/json'};const t=localStorage.getItem('mb_token');if(t)opts.headers.Authorization='Bearer '+t;opts.cache='no-store';const r=await fetch(API_BASE+path,opts);const d=await r.json().catch(()=>({}));if(!r.ok){const err=new Error(d.error||('Error '+r.status));err.status=r.status;throw err}return d}
 let _fetchingCloud=false,_cloudErrToastShown=false;
-function cacheHomeGames(fetched){let budget=1500000;const list=(fetched||[]).slice(0,40).map(g=>{let image=g.image||'';if(image.length>budget)image='';else budget-=image.length;return{...g,html:null,screenshot:'',image}});try{localStorage.setItem('mb_home_cache',JSON.stringify(list))}catch(e){try{localStorage.setItem('mb_home_cache',JSON.stringify(list.map(g=>({...g,image:''}))))}catch(e2){}}}
-function preloadHomeImages(games){const list=(games||[]).filter(g=>g&&safeImg(g.image)).slice(0,20);if(!list.length)return Promise.resolve();const jobs=list.map(g=>new Promise(res=>{const im=new Image();im.decoding='async';try{im.fetchPriority='high'}catch(e){}im.onload=()=>{if(im.decode)im.decode().then(res).catch(res);else res()};im.onerror=()=>res();im.src=safeImg(g.image);if(im.complete&&im.naturalWidth)res()}));return Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,2000))])}
-async function fetchCloudGames(withState){if(_fetchingCloud)return;_fetchingCloud=true;setTimeout(()=>{if(homeLoading&&_fetchingCloud){homeLoading=false;buildHome()}},4000);try{const d=await api('/api/games');const fetched=d.games||[];const fetchedIds=new Set(fetched.map(g=>g.id));for(let i=GAMES.length-1;i>=0;i--){if(GAMES[i]._cloud&&!fetchedIds.has(GAMES[i].id))GAMES.splice(i,1)}fetched.forEach(g=>{g._cloud=true;const i=GAMES.findIndex(x=>x.id===g.id);if(i>=0){const keepHtml=GAMES[i].html;GAMES[i]={...GAMES[i],...g,html:keepHtml||g.html}}else GAMES.push(g);const target=i>=0?GAMES[i]:g;setGameCounts(target,g.baseLikes,g.baseDislikes);if(cur&&cur.id===g.id)setGameCounts(cur,g.baseLikes,g.baseDislikes)});saveVotes();syncOpenVote();GAMES.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));cacheHomeGames(fetched);await Promise.all([new Promise(r=>setTimeout(r,Math.max(0,homeLoadingUntil-Date.now()))),preloadHomeImages(homeGames())]);homeLoading=false;buildHome();if($('screen-profile')&&$('screen-profile').classList.contains('active'))renderMyGames();if(pendingGameId)openGameFromLink();if(withState)fetchMyState()}catch(e){if(homeLoading){const wait=Math.max(0,homeLoadingUntil-Date.now());if(wait)await new Promise(r=>setTimeout(r,wait));homeLoading=false;buildHome()}console.warn('Cloud games',e);if(!_cloudErrToastShown){_cloudErrToastShown=true;toast('Could not load online games: '+((e&&e.message)||e))}}finally{_fetchingCloud=false}}
-async function fetchMyState(){if(!localStorage.getItem('mb_token'))return;try{const d=await api('/api/me/state');const votes=d.votes||{},saves=new Set(d.saves||[]);if(Array.isArray(d.following)){following=d.following;saveFollowing()}if(Number.isFinite(d.followers))myFollowerCount=d.followers;Object.keys(votes).forEach(id=>{uv[id]=votes[id]===1?'like':'dislike'});GAMES.forEach(g=>{if(g._cloud&&!Object.prototype.hasOwnProperty.call(votes,g.id))delete uv[g.id]});const cloudSaved=GAMES.filter(g=>saves.has(g.id)).map(g=>g.t);const localSaved=saved.filter(t=>{const g=GAMES.find(x=>x.t===t);return g&&!g._cloud});saved=[...new Set([...cloudSaved,...localSaved])];saveVotes();saveSaved();loadProfile();buildHome();if($('screen-profile')&&$('screen-profile').classList.contains('active'))renderMyGames();if(cur&&$('screen-detail')&&$('screen-detail').classList.contains('active')){updateVote();updateSave()}}catch(e){console.warn('My state',e)}}
+function cacheHomeGames(fetched){let budget=1500000;const list=(fetched||[]).slice(0,107).map(g=>{let image=g.image||'';if(image.length>budget)image='';else budget-=image.length;return{...g,html:null,screenshot:'',image}});try{localStorage.setItem('mb_home_cache',JSON.stringify(list))}catch(e){try{localStorage.setItem('mb_home_cache',JSON.stringify(list.map(g=>({...g,image:''}))))}catch(e2){}}}
+function preloadHomeImages(games,limit){const list=(games||[]).filter(g=>g&&safeImg(g.image)).slice(0,limit||20);if(!list.length)return Promise.resolve();const jobs=list.map(g=>new Promise(res=>{const im=new Image();im.decoding='async';try{im.fetchPriority='high'}catch(e){}im.onload=()=>{if(im.decode)im.decode().then(res).catch(res);else res()};im.onerror=()=>res();im.src=safeImg(g.image);if(im.complete&&im.naturalWidth)res()}));return Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,2000))])}
+async function fetchCloudGames(withState){if(_fetchingCloud)return;_fetchingCloud=true;setTimeout(()=>{if(homeLoading&&_fetchingCloud){homeLoading=false;if(!refreshHomeInPlace())buildHome()}},4000);try{const d=await api('/api/games');const fetched=d.games||[];const fetchedIds=new Set(fetched.map(g=>g.id));for(let i=GAMES.length-1;i>=0;i--){if(GAMES[i]._cloud&&!fetchedIds.has(GAMES[i].id))GAMES.splice(i,1)}fetched.forEach(g=>{g._cloud=true;const i=GAMES.findIndex(x=>x.id===g.id);if(i>=0){const keepHtml=GAMES[i].html;GAMES[i]={...GAMES[i],...g,html:keepHtml||g.html}}else GAMES.push(g);const target=i>=0?GAMES[i]:g;setGameCounts(target,g.baseLikes,g.baseDislikes);if(cur&&cur.id===g.id)setGameCounts(cur,g.baseLikes,g.baseDislikes)});saveVotes();syncOpenVote();GAMES.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));cacheHomeGames(fetched);await Promise.all([new Promise(r=>setTimeout(r,Math.max(0,homeLoadingUntil-Date.now()))),preloadHomeImages(homeGames())]);homeLoading=false;if(!refreshHomeInPlace())buildHome();if($('screen-profile')&&$('screen-profile').classList.contains('active'))renderMyGames();if(pendingGameId)openGameFromLink();if(withState)fetchMyState()}catch(e){if(homeLoading){const wait=Math.max(0,homeLoadingUntil-Date.now());if(wait)await new Promise(r=>setTimeout(r,wait));homeLoading=false;if(!refreshHomeInPlace())buildHome()}console.warn('Cloud games',e);if(!_cloudErrToastShown){_cloudErrToastShown=true;toast('Could not load online games: '+((e&&e.message)||e))}}finally{_fetchingCloud=false}}
+async function fetchMyState(){if(!localStorage.getItem('mb_token'))return;try{const d=await api('/api/me/state');const votes=d.votes||{},saves=new Set(d.saves||[]);if(Array.isArray(d.following)){following=d.following;saveFollowing()}if(Number.isFinite(d.followers))myFollowerCount=d.followers;Object.keys(votes).forEach(id=>{uv[id]=votes[id]===1?'like':'dislike'});GAMES.forEach(g=>{if(g._cloud&&!Object.prototype.hasOwnProperty.call(votes,g.id))delete uv[g.id]});const cloudSaved=GAMES.filter(g=>saves.has(g.id)).map(g=>g.t);const localSaved=saved.filter(t=>{const g=GAMES.find(x=>x.t===t);return g&&!g._cloud});saved=[...new Set([...cloudSaved,...localSaved])];saveVotes();saveSaved();loadProfile();if(!refreshHomeInPlace())buildHome();if($('screen-profile')&&$('screen-profile').classList.contains('active'))renderMyGames();if(cur&&$('screen-detail')&&$('screen-detail').classList.contains('active')){updateVote();updateSave()}}catch(e){console.warn('My state',e)}}
 async function publishToCloud(g,opts){const silent=opts===true||!!(opts&&opts.silent);if(!localStorage.getItem('mb_token')){if(!silent)toast('Log in again to publish online');return false}try{await api('/api/games',{method:'POST',body:JSON.stringify(g)});g._cloud=true;if(!silent)toast('Published online! Link copied');return true}catch(e){if((e&&e.status===401)||/login required/i.test(String((e&&e.message)||e))){localStorage.removeItem('mb_token');toast('Session expired, log in again then publish')}else if(!silent)toast('Cloud publish failed: '+((e&&e.message)||e));return false}}
 let _syncingLocal=false;
 async function syncLocalGames(){if(_syncingLocal)return 0;if(!localStorage.getItem('mb_token'))return 0;const pending=GAMES.filter(g=>g&&g.html&&!g._cloud&&isMyGame(g));if(!pending.length)return 0;_syncingLocal=true;let synced=0;try{for(const g of pending){if(!localStorage.getItem('mb_token'))break;const ok=await publishToCloud(g,{silent:true});if(ok){g._cloud=true;synced++}}}finally{_syncingLocal=false}if(synced){toast(synced+' game(s) uploaded online');buildHome()}return synced}
@@ -178,11 +181,11 @@ function loadNativeAd(host,forceKey){
   ifr.srcdoc='<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="preconnect" href="https://bauval.org" crossorigin><link rel="preconnect" href="https://bicea.org" crossorigin><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}#container-'+a.key+'{width:175%;height:175%;transform:scale(.57);transform-origin:top left}</style></head><body><script async fetchpriority="high" data-cfasync="false" src="'+a.slot.src+'"><\/script><div id="container-'+a.key+'"></div></body></html>';
   host.appendChild(ifr);
 }
-function makeAdSlot(){const wrap=document.createElement('div');wrap.className='g2c ad-grid-slot';wrap.innerHTML='<div class="g2t ad-cell"><div class="ad-parking" data-ad-slot><div class="ad-skeleton">AD</div></div></div><div class="ad-caption">AD</div>';observeAdSlot(wrap.querySelector('[data-ad-slot]'));return wrap}
+function makeAdSlot(batch){const wrap=document.createElement('div');wrap.className='g2c ad-grid-slot';wrap.dataset.batch=batch||1;wrap.innerHTML='<div class="g2t ad-cell"><div class="ad-parking" data-ad-slot><div class="ad-skeleton">AD</div></div></div><div class="ad-caption">AD</div>';if((batch||1)===1&&typeof homeLoading!=='undefined'&&homeLoading&&typeof homeLoadingUntil!=='undefined'&&Date.now()<homeLoadingUntil)wrap.querySelector('.ad-cell').classList.add('skel-cover');observeAdSlot(wrap.querySelector('[data-ad-slot]'));return wrap}
 function observeAdSlot(host){if(!adObserver||adWatchers.has(host))return;adWatchers.set(host,true);adObserver.observe(host)}
-function initAdObserver(){if(adObserver)return;adObserver=new IntersectionObserver(entries=>{entries.forEach(e=>{const host=e.target;host._adVis=e.isIntersecting;if(!e.isIntersecting)return;const slots=[...document.querySelectorAll('#homeSections [data-ad-slot]')];const idx=slots.indexOf(host);if(idx>=0&&idx<3)loadNativeAd(host,AD_SLOTS[idx].id);else if(idx===-1)loadNativeAd(host)})},{root:null,rootMargin:'0px',threshold:0.01})}
+function initAdObserver(){if(adObserver)return;adObserver=new IntersectionObserver(entries=>{entries.forEach(e=>{const host=e.target;host._adVis=e.isIntersecting;if(!e.isIntersecting)return;const slots=[...document.querySelectorAll('#homeSections [data-ad-slot]')];const idx=slots.indexOf(host);const holder=host.closest('[data-batch]');const b=holder?+holder.dataset.batch:1;const allowed=Math.max(homeBatchShown,homeBatchLoading);if(b>allowed)return;if(idx>=0&&idx<3)loadNativeAd(host,AD_SLOTS[idx].id);else if(idx===-1)loadNativeAd(host)})},{root:null,rootMargin:'0px',threshold:0.01})}
 function scanForAdSlots(root){(root||document).querySelectorAll('[data-ad-slot]').forEach(observeAdSlot)}
-function fillAllAdSlots(root){scanForAdSlots(root);const slots=[...(root||document).querySelectorAll('[data-ad-slot]')];slots.slice(0,3).forEach((h,i)=>{const r=h.getBoundingClientRect();h._adVis=r.bottom>0&&r.top<window.innerHeight;loadNativeAd(h,AD_SLOTS[i].id)})}
+function fillAllAdSlots(root){scanForAdSlots(root);const slots=[...(root||document).querySelectorAll('[data-ad-slot]')];slots.slice(0,3).forEach((h,i)=>{const holder=h.closest('[data-batch]');const b=holder?+holder.dataset.batch:1;const allowed=Math.max(homeBatchShown,homeBatchLoading);if(b>allowed)return;const r=h.getBoundingClientRect();h._adVis=r.bottom>0&&r.top<window.innerHeight;loadNativeAd(h,AD_SLOTS[i].id)})}
 function ensureBannerParking(){const p=document.createElement('div');p.id='bannerParking';p.style.cssText='position:absolute;left:-99999px;top:0;width:1px;height:1px;overflow:hidden;pointer-events:none;opacity:0';$('app').appendChild(p);Object.keys(BANNER_DEFS).forEach(type=>{bannerParking[type]={ready:[],host:null,def:BANNER_DEFS[type]}})}
 function makeBannerNode(type){const def=BANNER_DEFS[type];const ifr=document.createElement('iframe');ifr.style.cssText=`width:${def.w}px;height:${def.h}px;border:0;display:block;overflow:hidden`;ifr.setAttribute('scrolling','no');ifr.setAttribute('frameborder','0');const src=def.src;const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}iframe{border:0;display:block}</style></head><body><script type="text/javascript">atOptions=${JSON.stringify({key:def.key,format:'iframe',height:def.h,width:def.w,params:{}})};<\/script><script type="text/javascript" src="${src}"><\/script></body></html>`;ifr.srcdoc=html;return ifr}
 function mountBanner(containerId,type){const st=bannerParking[type];if(!st)return;const host=$(containerId);if(!host)return;host.innerHTML='';const tk=(host._bannerToken=(host._bannerToken||0)+1);requestAnimationFrame(()=>setTimeout(()=>{if(tk!==host._bannerToken||!host.isConnected)return;host.innerHTML='';const node=makeBannerNode(type);host.appendChild(node);st.host={host,node}},60))}
@@ -191,12 +194,12 @@ function placeDetailBanner(){const slot=$('detailBannerSlot'),screen=$('screen-d
 function loadDetailBanner(){placeDetailBanner();mountBanner('detailBannerSlot','detail')}
 function loadLargeBanner(id){mountBanner(id,'large')}
 const TITLES=['New Games','Recommended','Popular','Hot Picks','Best Picks','Trending','Explore More','Famous Games','Best of All Time','Top Rated'];
-function makeCard(g,slot,slider){
-  if(!g&&typeof homeLoading!=='undefined'&&homeLoading&&(!slot||slot<=20||slot===101))return makeSkeletonCard(slider);
-  const c=document.createElement('div');c.className=slider?'scd':'g2c';if(slot)c.dataset.slot='C'+slot;
+function makeCard(g,slot,slider,batch){
+  if(!g&&typeof homeLoading!=='undefined'&&homeLoading&&(!slot||slot<=20||slot===101))return makeSkeletonCard(slider,slot,batch);
+  const c=document.createElement('div');c.className=slider?'scd':'g2c';if(slot)c.dataset.slot='C'+slot;if(batch)c.dataset.batch=batch;
   c.innerHTML=slider?'<div class="sth"></div><div class="sttl"></div><div class="smt"></div>':'<div class="g2t"></div><div class="g2ttl"></div><div class="g2mt"></div>';
   const th=c.children[0],tt=c.children[1],mt=c.children[2];
-  if(g){thumb(th,g,!!(slot&&slot<=20));if(slot&&typeof homeLoading!=='undefined'&&homeLoading&&typeof homeLoadingUntil!=='undefined'&&Date.now()<homeLoadingUntil)th.classList.add('skel-cover');tt.textContent=g.t||'';mt.textContent=g.cat||'';c.onclick=()=>openDetail(g)}
+  if(g){thumb(th,g,!!(slot&&slot<=20));if(slot&&(!batch||batch===1)&&typeof homeLoading!=='undefined'&&homeLoading&&typeof homeLoadingUntil!=='undefined'&&Date.now()<homeLoadingUntil)th.classList.add('skel-cover');tt.textContent=g.t||'';mt.textContent=g.cat||'';c.onclick=()=>openDetail(g)}
   else mt.textContent=slot?'C'+slot:'';
   return c;
 }
@@ -214,14 +217,17 @@ function copySupportEmail(){
   else fallback();
 }
 function addHomeFooter(wrap){
-  const f=document.createElement('div');f.className='home-footer';
+  const f=document.createElement('div');f.className='home-footer';f.dataset.batch='footer';
   f.innerHTML='From Hastri Studios <span class="dot">\u00b7</span> <a onclick="openLink(PRIVACY_POLICY_LINK)">Privacy &amp; Policy</a> <span class="dot">\u00b7</span> <a onclick="openLink(TERMS_OF_SERVICE_LINK)">Terms of service</a> <span class="dot">\u00b7</span> <a onclick="copySupportEmail()">support</a>';
   wrap.appendChild(f);
 }
 let homeLoading=true,homeLoadingUntil=Date.now()+2000;
+let homeBatchShown=1,homeBatchLoading=0;
+function homeBatchTotal(){return window.innerWidth>=768?6:5}
 function extraHomeGame(){return GAMES.filter(g=>!notInterested.includes(g.id))[HOME_LIMIT]||null}
-function makeSkeletonCard(slider){
-  const c=document.createElement('div');c.className=(slider?'scd':'g2c')+' skel-card';c.setAttribute('aria-hidden','true');
+function extraHomeGames(){return GAMES.filter(g=>!notInterested.includes(g.id)).slice(HOME_LIMIT+1,HOME_LIMIT+7)}
+function makeSkeletonCard(slider,slot,batch){
+  const c=document.createElement('div');c.className=(slider?'scd':'g2c')+' skel-card';c.setAttribute('aria-hidden','true');if(slot)c.dataset.slot='C'+slot;if(batch)c.dataset.batch=batch;
   c.innerHTML=slider?'<div class="sth skel-box"></div><div class="skel-line skel-title"></div><div class="skel-line skel-meta"></div>':'<div class="g2t skel-box"></div><div class="skel-line skel-title"></div><div class="skel-line skel-meta"></div>';
   return c;
 }
@@ -233,24 +239,93 @@ function buildHome(){
     sec.innerHTML='<div class="sh"><div class="st">Recommended</div></div>';
     const grid=document.createElement('div');grid.className='g2';
     for(let i=0;i<100;i++){
-      grid.appendChild(makeCard(pool[i]||null,i+1,false));
-      if((i+1)%20===0&&(i+1)<=60)grid.appendChild(makeAdSlot());else if(i+1===80)grid.appendChild(makeCard(extraHomeGame(),101,false));
+      grid.appendChild(makeCard(pool[i]||null,i+1,false,Math.floor(i/20)+1));
+      if((i+1)%20===0&&(i+1)<=60)grid.appendChild(makeAdSlot((i+1)/20));else if(i+1===80)grid.appendChild(makeCard(extraHomeGame(),101,false,4));
     }
+    {const extras=extraHomeGames();for(let k=0;k<6;k++)grid.appendChild(makeCard(extras[k]||null,102+k,false,6))}
     sec.appendChild(grid);wrap.appendChild(sec);addHomeFooter(wrap);
-    scanForAdSlots(wrap);fillAllAdSlots(wrap);return;
+    applyHomeBatches();scanForAdSlots(wrap);fillAllAdSlots(wrap);requestAnimationFrame(checkHomeBatchScroll);return;
   }
   TITLES.forEach((s,i)=>{
+    const batch=Math.floor(i/2)+1;
     const sec=document.createElement('div');sec.className='hs'+(i%2?' alt':'');
     sec.innerHTML='<div class="sh"><div class="st">'+s+'</div></div>';
     const sl=document.createElement('div');sl.className='sl';
-    for(let j=0;j<5;j++){slot++;sl.appendChild(makeCard(pool[slot-1]||null,slot,true))}
+    for(let j=0;j<5;j++){slot++;sl.appendChild(makeCard(pool[slot-1]||null,slot,true,batch))}
     sec.appendChild(sl);
     const grid=document.createElement('div');grid.className='g2';
-    for(let j=0;j<5;j++){slot++;grid.appendChild(makeCard(pool[slot-1]||null,slot,false))}
-    if(i<3)grid.appendChild(makeAdSlot());else if(i===3)grid.appendChild(makeCard(extraHomeGame(),101,false));sec.appendChild(grid);wrap.appendChild(sec);
+    for(let j=0;j<5;j++){slot++;grid.appendChild(makeCard(pool[slot-1]||null,slot,false,batch))}
+    if(i<3)grid.appendChild(makeAdSlot(batch));else if(i===3)grid.appendChild(makeCard(extraHomeGame(),101,false,batch));if(i===9){const extras=extraHomeGames();for(let k=0;k<6;k++)grid.appendChild(makeCard(extras[k]||null,102+k,false,batch))}sec.appendChild(grid);wrap.appendChild(sec);
   });
   addHomeFooter(wrap);
-  scanForAdSlots(wrap);fillAllAdSlots(wrap);
+  applyHomeBatches();scanForAdSlots(wrap);fillAllAdSlots(wrap);requestAnimationFrame(checkHomeBatchScroll);
+}
+function refreshHomeInPlace(){
+  const wrap=$('homeSections');if(!wrap)return false;
+  const cards=[...wrap.querySelectorAll('[data-slot]')];
+  if(cards.length<100)return false;
+  const pool=homeGames(),extras=extraHomeGames();
+  cards.forEach(card=>{
+    const slot=parseInt(card.dataset.slot.slice(1),10);
+    const slider=card.classList.contains('scd');
+    const batch=card.dataset.batch?+card.dataset.batch:undefined;
+    const game=slot===101?extraHomeGame():(slot>101?(extras[slot-102]||null):(pool[slot-1]||null));
+    card.replaceWith(makeCard(game,slot,slider,batch));
+  });
+  applyHomeBatches();
+  requestAnimationFrame(checkHomeBatchScroll);
+  return true;
+}
+function applyHomeBatches(){
+  const wrap=$('homeSections');if(!wrap)return;
+  if(homeBatchShown>homeBatchTotal())homeBatchShown=homeBatchTotal();
+  wrap.querySelectorAll('[data-batch]').forEach(el=>{
+    if(el.dataset.batch==='footer'){el.classList.toggle('batch-hidden',homeBatchShown<homeBatchTotal());return}
+    const b=+el.dataset.batch;
+    const thumbEl=el.querySelector('.g2t,.sth,.ad-cell');
+    if(b<=homeBatchShown){
+      el.classList.remove('batch-hidden','batch-loading');
+      if(thumbEl&&!homeLoading)thumbEl.classList.remove('skel-cover');
+    }else if(b===homeBatchLoading){
+      el.classList.remove('batch-hidden');el.classList.add('batch-loading');
+      if(thumbEl)thumbEl.classList.add('skel-cover');
+      el.querySelectorAll('img').forEach(im=>{im.loading='eager';try{im.fetchPriority='high'}catch(e){}});
+    }else{
+      el.classList.add('batch-hidden');el.classList.remove('batch-loading');
+    }
+  });
+  wrap.querySelectorAll('.hs').forEach(sec=>{
+    const items=[...sec.querySelectorAll('[data-batch]')];
+    if(items.length)sec.classList.toggle('batch-hidden',!items.some(el=>!el.classList.contains('batch-hidden')));
+  });
+}
+function gamesForBatch(batch){
+  const wrap=$('homeSections');if(!wrap)return[];
+  const pool=homeGames(),extras=extraHomeGames();
+  return [...wrap.querySelectorAll('[data-batch="'+batch+'"][data-slot]')].map(card=>{
+    const slot=parseInt(card.dataset.slot.slice(1),10);
+    return slot===101?extraHomeGame():(slot>101?(extras[slot-102]||null):(pool[slot-1]||null));
+  }).filter(Boolean);
+}
+function loadNextHomeBatch(){
+  if(homeLoading||homeBatchLoading||homeBatchShown>=homeBatchTotal())return;
+  const next=homeBatchShown+1;
+  homeBatchLoading=next;
+  applyHomeBatches();
+  fillAllAdSlots($('homeSections'));
+  const games=gamesForBatch(next);
+  Promise.all([new Promise(r=>setTimeout(r,900)),preloadHomeImages(games,30)]).then(()=>{
+    homeBatchShown=next;homeBatchLoading=0;
+    applyHomeBatches();
+    requestAnimationFrame(checkHomeBatchScroll);
+  });
+}
+function checkHomeBatchScroll(){
+  if(homeLoading||homeBatchLoading||homeBatchShown>=homeBatchTotal())return;
+  const home=$('screen-home');if(!home||!home.classList.contains('active'))return;
+  const q=$('searchInput');if(q&&q.value.trim())return;
+  const sc=$('mainScroll');if(!sc)return;
+  if(sc.scrollTop+sc.clientHeight>=sc.scrollHeight-500)loadNextHomeBatch();
 }
 let homeWasBig=window.innerWidth>=768;
 window.addEventListener('resize',()=>{const b=window.innerWidth>=768;if(b!==homeWasBig){homeWasBig=b;buildHome();placeDetailBanner();if($('screen-detail').classList.contains('active'))loadDetailBanner()}});
@@ -573,13 +648,14 @@ let pendingGameId=null;function openGameFromLink(){if(!pendingGameId)return fals
 /* ---------- BOOT ---------- */
 initAdObserver();
 buildAdPool();
+$('mainScroll').addEventListener('scroll',checkHomeBatchScroll,{passive:true});
 ensureBannerParking();
 loadProfile();
 buildHome();
 setTimeout(()=>{document.querySelectorAll('.skel-cover').forEach(el=>el.classList.remove('skel-cover'))},Math.max(0,homeLoadingUntil-Date.now()));
 pendingGameId=new URLSearchParams(location.search).get('game')||((location.pathname.match(/\/game\/([^/]+)/)||[])[1]||null);
 if(!openGameFromLink())switchTab('home');
-fetchCloudGames(true).then(()=>{if(localStorage.getItem('mb_token'))syncLocalGames()});setTimeout(()=>{if(homeLoading){homeLoading=false;buildHome()}},8000);
+fetchCloudGames(true).then(()=>{if(localStorage.getItem('mb_token'))syncLocalGames()});setTimeout(()=>{if(homeLoading){homeLoading=false;if(!refreshHomeInPlace())buildHome()}},8000);
 rings();
 bindOrientationWatcher();
 pubCheckReady();
