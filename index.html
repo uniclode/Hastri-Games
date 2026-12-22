@@ -111,11 +111,13 @@ function savePublishedGames(){try{localStorage.setItem(LS_PUBLISHED,JSON.stringi
 const GAMES=loadPublishedGames().filter(g=>g&&typeof g==='object'&&g.t).map((g,i)=>{if(!g.id)g.id='g_legacy_'+i+'_'+String(g.t).replace(/\W+/g,'_');return g}).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
 const HOME_LIMIT=100;
 const API_BASE='https://hastri-api.davidyeboahlci.workers.dev';
-async function api(path,opts){opts=opts||{};opts.headers={...(opts.headers||{}),'Content-Type':'application/json'};const t=localStorage.getItem('mb_token');if(t)opts.headers.Authorization='Bearer '+t;const r=await fetch(API_BASE+path,opts);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('Error '+r.status));return d}
-let _fetchingCloud=false;
-async function fetchCloudGames(withState){if(_fetchingCloud)return;_fetchingCloud=true;try{const d=await api('/api/games');const fetched=d.games||[];const fetchedIds=new Set(fetched.map(g=>g.id));for(let i=GAMES.length-1;i>=0;i--){if(GAMES[i]._cloud&&!fetchedIds.has(GAMES[i].id))GAMES.splice(i,1)}fetched.forEach(g=>{g._cloud=true;g.baseLikes=Math.max(0,Math.min(100,Number(g.baseLikes)||0)-(uv[g.t]==='like'?1:0));g.baseDislikes=Math.max(0,(g.baseDislikes||0)-(uv[g.t]==='dislike'?1:0));const i=GAMES.findIndex(x=>x.id===g.id);if(i>=0){const keepHtml=GAMES[i].html;GAMES[i]={...GAMES[i],...g,html:keepHtml||g.html}}else GAMES.push(g);gv[g.t]=Math.min(100,(g.baseLikes||0)+(uv[g.t]==='like'?1:0));gd[g.t]=(g.baseDislikes||0)+(uv[g.t]==='dislike'?1:0)});saveVotes();GAMES.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));buildHome();if($('screen-profile')&&$('screen-profile').classList.contains('active'))renderMyGames();if(pendingGameId)openGameFromLink();if(withState)fetchMyState()}catch(e){console.warn('Cloud games',e)}finally{_fetchingCloud=false}}
+async function api(path,opts){opts=opts||{};opts.headers={...(opts.headers||{}),'Content-Type':'application/json'};const t=localStorage.getItem('mb_token');if(t)opts.headers.Authorization='Bearer '+t;const r=await fetch(API_BASE+path,opts);const d=await r.json().catch(()=>({}));if(!r.ok){const err=new Error(d.error||('Error '+r.status));err.status=r.status;throw err}return d}
+let _fetchingCloud=false,_cloudErrToastShown=false;
+async function fetchCloudGames(withState){if(_fetchingCloud)return;_fetchingCloud=true;try{const d=await api('/api/games');const fetched=d.games||[];const fetchedIds=new Set(fetched.map(g=>g.id));for(let i=GAMES.length-1;i>=0;i--){if(GAMES[i]._cloud&&!fetchedIds.has(GAMES[i].id))GAMES.splice(i,1)}fetched.forEach(g=>{g._cloud=true;g.baseLikes=Math.max(0,Math.min(100,Number(g.baseLikes)||0)-(uv[g.t]==='like'?1:0));g.baseDislikes=Math.max(0,(g.baseDislikes||0)-(uv[g.t]==='dislike'?1:0));const i=GAMES.findIndex(x=>x.id===g.id);if(i>=0){const keepHtml=GAMES[i].html;GAMES[i]={...GAMES[i],...g,html:keepHtml||g.html}}else GAMES.push(g);gv[g.t]=Math.min(100,(g.baseLikes||0)+(uv[g.t]==='like'?1:0));gd[g.t]=(g.baseDislikes||0)+(uv[g.t]==='dislike'?1:0)});saveVotes();GAMES.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));buildHome();if($('screen-profile')&&$('screen-profile').classList.contains('active'))renderMyGames();if(pendingGameId)openGameFromLink();if(withState)fetchMyState()}catch(e){console.warn('Cloud games',e);if(!_cloudErrToastShown){_cloudErrToastShown=true;toast('Could not load online games: '+((e&&e.message)||e))}}finally{_fetchingCloud=false}}
 async function fetchMyState(){if(!localStorage.getItem('mb_token'))return;try{const d=await api('/api/me/state');const votes=d.votes||{},saves=new Set(d.saves||[]);GAMES.forEach(g=>{if(g._cloud||Object.prototype.hasOwnProperty.call(votes,g.id)){const v=votes[g.id]||0;if(v===1)uv[g.t]='like';else if(v===-1)uv[g.t]='dislike';else delete uv[g.t];g.baseLikes=Math.min(100,Math.max(0,Number(g.baseLikes)||0));gv[g.t]=Math.min(100,(g.baseLikes||0)+(v===1?1:0));gd[g.t]=(g.baseDislikes||0)+(v===-1?1:0)}});const cloudSaved=GAMES.filter(g=>saves.has(g.id)).map(g=>g.t);const localSaved=saved.filter(t=>{const g=GAMES.find(x=>x.t===t);return g&&!g._cloud});saved=[...new Set([...cloudSaved,...localSaved])];saveVotes();saveSaved();buildHome();if($('screen-profile')&&$('screen-profile').classList.contains('active'))renderMyGames();if(cur&&$('screen-detail')&&$('screen-detail').classList.contains('active')){updateVote();updateSave()}}catch(e){console.warn('My state',e)}}
-async function publishToCloud(g){if(!localStorage.getItem('mb_token')){toast('Log in again to publish online');return}try{await api('/api/games',{method:'POST',body:JSON.stringify(g)});toast('Published online! Link copied')}catch(e){toast('Cloud publish failed: '+e.message)}}
+async function publishToCloud(g,opts){const silent=opts===true||!!(opts&&opts.silent);if(!localStorage.getItem('mb_token')){if(!silent)toast('Log in again to publish online');return false}try{await api('/api/games',{method:'POST',body:JSON.stringify(g)});g._cloud=true;if(!silent)toast('Published online! Link copied');return true}catch(e){if((e&&e.status===401)||/login required/i.test(String((e&&e.message)||e))){localStorage.removeItem('mb_token');toast('Session expired, log in again then publish')}else if(!silent)toast('Cloud publish failed: '+((e&&e.message)||e));return false}}
+let _syncingLocal=false;
+async function syncLocalGames(){if(_syncingLocal)return 0;if(!localStorage.getItem('mb_token'))return 0;const pending=GAMES.filter(g=>g&&g.html&&!g._cloud&&isMyGame(g));if(!pending.length)return 0;_syncingLocal=true;let synced=0;try{for(const g of pending){if(!localStorage.getItem('mb_token'))break;const ok=await publishToCloud(g,{silent:true});if(ok){g._cloud=true;synced++}}}finally{_syncingLocal=false}if(synced){toast(synced+' game(s) uploaded online');buildHome()}return synced}
 async function ensureGameHtml(g){if(g&&!g.html&&g.id){try{const d=await api('/api/games/'+encodeURIComponent(g.id));Object.assign(g,d.game)}catch(e){toast('Could not load game: '+e.message)}}return g}
 
 function homeGames(){return GAMES.filter(g=>!notInterested.includes(g.id)).slice(0,HOME_LIMIT)}
@@ -369,7 +371,7 @@ function togglePass(id,btn){const i=$(id);if(!i)return;const show=i.type==='pass
 let authMode='login';
 let authReturn=null;function requireAuth(ret){if(localStorage.getItem('mb_username'))return true;authReturn=ret||null;openLoginScreen();toast('Log in or sign up to do that');return false}function closeAuth(){if(authReturn==='detail'&&cur){authReturn=null;openDetail(cur)}else{authReturn=null;goHome()}}function openLoginScreen(){authMode='login';$('loginUser').value='';$('loginPass').value='';$('loginMsg').textContent='';setAuthTab('login');switchTab('login')}
 function setAuthTab(mode){authMode=mode;const isLogin=mode==='login';$('tabLogin').classList.toggle('active',isLogin);$('tabSignup').classList.toggle('active',!isLogin);$('authSubmit').textContent=isLogin?'Log In':'Sign Up';$('loginMsg').textContent=''}
-async function fakeAuth(){const raw=$('loginUser').value.trim(),pw=$('loginPass').value;if(!raw){$('loginMsg').textContent='Username is required';$('loginUser').focus();return}if(!pw){$('loginMsg').textContent='Password is required';$('loginPass').focus();return}if(authMode==='signup'&&pw.length<4){$('loginMsg').textContent='Password must be at least 4 characters';$('loginPass').focus();return}const clean=raw.replace('@','').replace(/\s+/g,'_');$('loginMsg').textContent='Please wait...';try{const d=await api(authMode==='login'?'/api/auth/login':'/api/auth/signup',{method:'POST',body:JSON.stringify({username:clean,displayName:raw.replace('@',''),password:pw})});localStorage.setItem('mb_token',d.token);localStorage.setItem('mb_username','@'+d.username);localStorage.setItem('mb_displayname',d.displayName||d.username);localStorage.setItem('mb_password',pw);loadProfile();toast(authMode==='login'?'Logged in!':'Account created!');fetchCloudGames(true);fetchMyState();if(!openGameFromLink()){if(authReturn==='detail'&&cur){authReturn=null;openDetail(cur)}else if(authReturn==='devprofile'&&curDev){authReturn=null;openDev(curDev)}else{authReturn=null;goHome()}}}catch(e){$('loginMsg').textContent=e.message}}
+async function fakeAuth(){const raw=$('loginUser').value.trim(),pw=$('loginPass').value;if(!raw){$('loginMsg').textContent='Username is required';$('loginUser').focus();return}if(!pw){$('loginMsg').textContent='Password is required';$('loginPass').focus();return}if(authMode==='signup'&&pw.length<4){$('loginMsg').textContent='Password must be at least 4 characters';$('loginPass').focus();return}const clean=raw.replace('@','').replace(/\s+/g,'_');$('loginMsg').textContent='Please wait...';try{const d=await api(authMode==='login'?'/api/auth/login':'/api/auth/signup',{method:'POST',body:JSON.stringify({username:clean,displayName:raw.replace('@',''),password:pw})});localStorage.setItem('mb_token',d.token);localStorage.setItem('mb_username','@'+d.username);localStorage.setItem('mb_displayname',d.displayName||d.username);localStorage.setItem('mb_password',pw);loadProfile();toast(authMode==='login'?'Logged in!':'Account created!');fetchCloudGames(true).then(()=>syncLocalGames());fetchMyState();if(!openGameFromLink()){if(authReturn==='detail'&&cur){authReturn=null;openDetail(cur)}else if(authReturn==='devprofile'&&curDev){authReturn=null;openDev(curDev)}else{authReturn=null;goHome()}}}catch(e){$('loginMsg').textContent=e.message}}
 const _cb={};
 function setupCollapse(sid,hid,iid,bid){const sc=$(sid),hd=$(hid),info=$(iid),bar=$(bid);if(!sc||!hd||!info||!bar)return;hd.style.setProperty('--hh','auto');info.style.opacity='1';const exp=hd.getBoundingClientRect().height,col=Math.max(56,(parseInt(getComputedStyle(hd).paddingTop)||0)+16);const upd=()=>{const y=Math.max(0,sc.scrollTop),range=Math.max(1,exp-col),f=Math.min(1,y/range),h=exp-(exp-col)*f;hd.style.setProperty('--hh',h+'px');const fade=Math.max(0,1-f/.6);info.style.opacity=fade;info.style.transform=`scale(${1-(1-fade)*.15})`;bar.classList.toggle('visible',f>.85);const tr=hd.querySelector('.ctr');if(tr)tr.style.opacity=fade};sc.removeEventListener('scroll',_cb[sid]);_cb[sid]=upd;sc.addEventListener('scroll',upd,{passive:true});requestAnimationFrame(upd)}
 /* ---------- PUBLISH / UPDATE SCREEN LOGIC ---------- */
@@ -470,7 +472,7 @@ function pubSubmit(){
   l.classList.add('active');lt.textContent='Checking code...';
   setTimeout(()=>{
     lt.textContent=isUpdate?'Updating game...':'Saving game...';
-    setTimeout(()=>{
+    setTimeout(async()=>{
       try{
         const name=$('pubName').value.trim();
         const username=getUsername();
@@ -507,12 +509,13 @@ function pubSubmit(){
             return;
           }
           l.classList.remove('active');
-          toast('Game updated!');publishToCloud(gameData);
+          toast('Game updated!');
           pubClearForm(true);
           buildHome();
           const updated=GAMES[idx];
           pubEditId=null;$('pubTitle').textContent='Publish Game';$('pubSubmitBtn').textContent='PUBLISH';
           setTimeout(()=>openDetail(updated),200);
+          if(await publishToCloud(gameData))gameData._cloud=true;
         }else{
           GAMES.unshift(gameData);
           if(!savePublishedGames()){
@@ -522,10 +525,11 @@ function pubSubmit(){
             return;
           }
           l.classList.remove('active');
-          publishToCloud(gameData);copyGameLink(gameData);
+          copyGameLink(gameData);
           pubClearForm(true);
           buildHome();
           setTimeout(()=>openAccount(),250);
+          if(await publishToCloud(gameData))gameData._cloud=true;
         }
       }catch(e){
         l.classList.remove('active');
@@ -545,7 +549,7 @@ loadProfile();
 buildHome();
 pendingGameId=new URLSearchParams(location.search).get('game')||((location.pathname.match(/\/game\/([^/]+)/)||[])[1]||null);
 if(!openGameFromLink())switchTab('home');
-fetchCloudGames(true);
+fetchCloudGames(true).then(()=>{if(localStorage.getItem('mb_token'))syncLocalGames()});
 rings();
 bindOrientationWatcher();
 pubCheckReady();
