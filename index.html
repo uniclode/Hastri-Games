@@ -129,7 +129,7 @@ try{const cachedHome=JSON.parse(localStorage.getItem('mb_home_cache')||'[]');if(
 const API_BASE='https://hastri-api.davidyeboahlci.workers.dev';
 async function api(path,opts){opts=opts||{};opts.headers={...(opts.headers||{}),'Content-Type':'application/json'};const t=localStorage.getItem('mb_token');if(t)opts.headers.Authorization='Bearer '+t;opts.cache='no-store';const r=await fetch(API_BASE+path,opts);const d=await r.json().catch(()=>({}));if(!r.ok){const err=new Error(d.error||('Error '+r.status));err.status=r.status;throw err}return d}
 let _fetchingCloud=false,_cloudErrToastShown=false;
-function cacheHomeGames(fetched){let budget=1500000;const list=(fetched||[]).slice(0,107).map(g=>{let image=g.image||'';if(image.length>budget)image='';else budget-=image.length;return{...g,html:null,screenshot:'',image}});try{localStorage.setItem('mb_home_cache',JSON.stringify(list))}catch(e){try{localStorage.setItem('mb_home_cache',JSON.stringify(list.map(g=>({...g,image:''}))))}catch(e2){}}}
+function cacheHomeGames(fetched){let budget=1500000;const list=(fetched||[]).slice(0,109).map(g=>{let image=g.image||'';if(image.length>budget)image='';else budget-=image.length;return{...g,html:null,screenshot:'',image}});try{localStorage.setItem('mb_home_cache',JSON.stringify(list))}catch(e){try{localStorage.setItem('mb_home_cache',JSON.stringify(list.map(g=>({...g,image:''}))))}catch(e2){}}}
 function preloadHomeImages(games,limit){const list=(games||[]).filter(g=>g&&safeImg(g.image)).slice(0,limit||20);if(!list.length)return Promise.resolve();const jobs=list.map(g=>new Promise(res=>{const im=new Image();im.decoding='async';try{im.fetchPriority='high'}catch(e){}im.onload=()=>{if(im.decode)im.decode().then(res).catch(res);else res()};im.onerror=()=>res();im.src=safeImg(g.image);if(im.complete&&im.naturalWidth)res()}));return Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,2000))])}
 async function fetchCloudGames(withState){if(_fetchingCloud)return;_fetchingCloud=true;setTimeout(()=>{if(homeLoading&&_fetchingCloud){homeLoading=false;if(!refreshHomeInPlace())buildHome()}},4000);try{const d=await api('/api/games');const fetched=d.games||[];const fetchedIds=new Set(fetched.map(g=>g.id));for(let i=GAMES.length-1;i>=0;i--){if(GAMES[i]._cloud&&!fetchedIds.has(GAMES[i].id))GAMES.splice(i,1)}fetched.forEach(g=>{g._cloud=true;const i=GAMES.findIndex(x=>x.id===g.id);if(i>=0){const keepHtml=GAMES[i].html;GAMES[i]={...GAMES[i],...g,html:keepHtml||g.html}}else GAMES.push(g);const target=i>=0?GAMES[i]:g;setGameCounts(target,g.baseLikes,g.baseDislikes);if(cur&&cur.id===g.id)setGameCounts(cur,g.baseLikes,g.baseDislikes)});saveVotes();syncOpenVote();GAMES.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));cacheHomeGames(fetched);await Promise.all([new Promise(r=>setTimeout(r,Math.max(0,homeLoadingUntil-Date.now()))),preloadHomeImages(homeGames())]);homeLoading=false;if(!refreshHomeInPlace())buildHome();if($('screen-profile')&&$('screen-profile').classList.contains('active'))renderMyGames();if(pendingGameId)openGameFromLink();if(withState)fetchMyState()}catch(e){if(homeLoading){const wait=Math.max(0,homeLoadingUntil-Date.now());if(wait)await new Promise(r=>setTimeout(r,wait));homeLoading=false;if(!refreshHomeInPlace())buildHome()}console.warn('Cloud games',e);if(!_cloudErrToastShown){_cloudErrToastShown=true;toast('Could not load online games: '+((e&&e.message)||e))}}finally{_fetchingCloud=false}}
 async function fetchMyState(){if(!localStorage.getItem('mb_token'))return;try{const d=await api('/api/me/state');const votes=d.votes||{},saves=new Set(d.saves||[]);if(Array.isArray(d.following)){following=d.following;saveFollowing()}if(Number.isFinite(d.followers))myFollowerCount=d.followers;Object.keys(votes).forEach(id=>{uv[id]=votes[id]===1?'like':'dislike'});GAMES.forEach(g=>{if(g._cloud&&!Object.prototype.hasOwnProperty.call(votes,g.id))delete uv[g.id]});const cloudSaved=GAMES.filter(g=>saves.has(g.id)).map(g=>g.t);const localSaved=saved.filter(t=>{const g=GAMES.find(x=>x.t===t);return g&&!g._cloud});saved=[...new Set([...cloudSaved,...localSaved])];saveVotes();saveSaved();loadProfile();if(!refreshHomeInPlace())buildHome();if($('screen-profile')&&$('screen-profile').classList.contains('active'))renderMyGames();if(cur&&$('screen-detail')&&$('screen-detail').classList.contains('active')){updateVote();updateSave()}}catch(e){console.warn('My state',e)}}
@@ -225,7 +225,7 @@ let homeLoading=true,homeLoadingUntil=Date.now()+2000;
 let homeBatchShown=1,homeBatchLoading=0;
 function homeBatchTotal(){return window.innerWidth>=768?6:5}
 function extraHomeGame(){return GAMES.filter(g=>!notInterested.includes(g.id))[HOME_LIMIT]||null}
-function extraHomeGames(){return GAMES.filter(g=>!notInterested.includes(g.id)).slice(HOME_LIMIT+1,HOME_LIMIT+7)}
+function extraHomeGames(){return GAMES.filter(g=>!notInterested.includes(g.id)).slice(HOME_LIMIT+1,HOME_LIMIT+9)}
 function makeSkeletonCard(slider,slot,batch){
   const c=document.createElement('div');c.className=(slider?'scd':'g2c')+' skel-card';c.setAttribute('aria-hidden','true');if(slot)c.dataset.slot='C'+slot;if(batch)c.dataset.batch=batch;
   c.innerHTML=slider?'<div class="sth skel-box"></div><div class="skel-line skel-title"></div><div class="skel-line skel-meta"></div>':'<div class="g2t skel-box"></div><div class="skel-line skel-title"></div><div class="skel-line skel-meta"></div>';
@@ -242,7 +242,7 @@ function buildHome(){
       grid.appendChild(makeCard(pool[i]||null,i+1,false,Math.floor(i/20)+1));
       if((i+1)%20===0&&(i+1)<=60)grid.appendChild(makeAdSlot((i+1)/20));else if(i+1===80)grid.appendChild(makeCard(extraHomeGame(),101,false,4));
     }
-    {const extras=extraHomeGames();for(let k=0;k<6;k++)grid.appendChild(makeCard(extras[k]||null,102+k,false,6))}
+    {const extras=extraHomeGames();for(let k=0;k<8;k++)grid.appendChild(makeCard(extras[k]||null,102+k,false,6))}
     sec.appendChild(grid);wrap.appendChild(sec);addHomeFooter(wrap);
     applyHomeBatches();scanForAdSlots(wrap);fillAllAdSlots(wrap);requestAnimationFrame(checkHomeBatchScroll);return;
   }
@@ -255,7 +255,7 @@ function buildHome(){
     sec.appendChild(sl);
     const grid=document.createElement('div');grid.className='g2';
     for(let j=0;j<5;j++){slot++;grid.appendChild(makeCard(pool[slot-1]||null,slot,false,batch))}
-    if(i<3)grid.appendChild(makeAdSlot(batch));else if(i===3)grid.appendChild(makeCard(extraHomeGame(),101,false,batch));if(i===9){const extras=extraHomeGames();for(let k=0;k<6;k++)grid.appendChild(makeCard(extras[k]||null,102+k,false,batch))}sec.appendChild(grid);wrap.appendChild(sec);
+    if(i<3)grid.appendChild(makeAdSlot(batch));else if(i===3)grid.appendChild(makeCard(extraHomeGame(),101,false,batch));if(i===9){const extras=extraHomeGames();for(let k=0;k<8;k++)grid.appendChild(makeCard(extras[k]||null,102+k,false,batch))}sec.appendChild(grid);wrap.appendChild(sec);
   });
   addHomeFooter(wrap);
   applyHomeBatches();scanForAdSlots(wrap);fillAllAdSlots(wrap);requestAnimationFrame(checkHomeBatchScroll);
